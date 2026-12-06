@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('caf_theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<title>Caffeine Cut-off — Can I Still Drink It Tonight?</title>
+<link rel="stylesheet" href="style.css" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="nav"></div>
+
+<main class="page">
+  <h1 class="page-title" data-i18n="cutoff.title">⏰ Caffeine Cut-off</h1>
+  <p class="page-sub" data-i18n="cutoff.subtitle">See how your caffeine decays over the next 24 hours and find your recommended cut-off time.</p>
+
+  <!-- Sleep impact summary -->
+  <div class="grid grid-3 mb-2">
+    <div class="stat"><div class="num" id="hrsBed">0h</div><div class="lbl" data-i18n="cutoff.stat.hrsBed">Hours until bedtime</div></div>
+    <div class="stat"><div class="num" id="cafBed">0 mg</div><div class="lbl" data-i18n="cutoff.stat.cafBed">Caffeine at bedtime</div></div>
+    <div class="stat"><div class="num" id="lastSafe">--:--</div><div class="lbl" data-i18n="cutoff.stat.lastSafe">Last safe caffeine time</div></div>
+  </div>
+
+  <div class="grid" style="grid-template-columns: 1.4fr 1fr; gap:1rem; margin-top:1rem;">
+    <!-- Chart -->
+    <div class="card">
+      <h2 class="card-title" data-i18n="cutoff.chart.title">📈 Caffeine Metabolism (Next 24h)</h2>
+      <div class="flex gap-3 text-xs text-muted mb-2">
+        <span class="flex" style="align-items:center; gap:.3rem;"><span style="width:.7rem;height:.7rem;border-radius:50%;background:var(--primary);display:inline-block;"></span><span data-i18n="cutoff.legend.caf">Caffeine level</span></span>
+        <span class="flex" style="align-items:center; gap:.3rem;"><span style="width:.7rem;height:.7rem;border-radius:50%;background:var(--chart-bed);display:inline-block;"></span><span data-i18n="cutoff.legend.bed">Bedtime</span></span>
+      </div>
+      <div style="height:340px;"><canvas id="chart"></canvas></div>
+      <p class="text-xs text-muted mt-2" id="chartTip">The curve shows estimated caffeine concentration using your half-life of <b id="hlLbl">5</b>h.</p>
+    </div>
+
+    <!-- Sleep quality -->
+    <div class="card">
+      <h2 class="card-title" data-i18n="cutoff.quality.title">😴 Projected Sleep Quality</h2>
+      <div style="text-align:center;">
+        <div class="text-muted text-sm" id="cafBedLabel">Estimated caffeine at bedtime (<b id="bedTimeLbl">--:--</b>)</div>
+        <div id="cafBedBig" style="font-size:2.8rem; font-weight:800; color:var(--green);">0 mg</div>
+        <div id="qualityBadge" class="mt-1"></div>
+      </div>
+      <div id="advice" class="mt-2" style="background:var(--bg); border:1px solid var(--border); border-radius:.6rem; padding:.75rem; font-size:.88rem;"></div>
+      <div class="mt-2 text-xs text-muted" id="qualityTip">
+        💡 Based on your <b id="sensLbl">normal</b> sensitivity, aim for no caffeine after <b id="cutLbl">--:--</b> (<b id="cutH">8</b>h before bed).
+      </div>
+      <div class="mt-1 text-xs text-muted" id="planNote"></div>
+    </div>
+  </div>
+</main>
+
+<div id="toastContainer"></div>
+<div class="footer" data-i18n="common.footer">Estimates are general guidance, not medical advice.</div>
+
+<script src="app.js"></script>
+<script>
+const A = window.CafApp;
+document.getElementById('nav').innerHTML = A.renderNav('sleep.html');
+A.initNav();
+A.applyI18n();
+
+let chart = null;
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function renderChart() {
+  const now = new Date();
+  const bed = A.getNextBedtime();
+  const bedMin = bed.getHours()*60 + bed.getMinutes();
+  const labels = [], data = [];
+  const points = 48; // every 30 min, 24h
+  for (let i=0;i<=points;i++){
+    const t = new Date(now.getTime() + i*30*60000);
+    labels.push(A.fmtTime(t));
+    data.push(Math.round(A.caffeineAtTime(t)));
+  }
+  let bedIdx = -1;
+  for (let i=0;i<=points;i++){
+    const t = new Date(now.getTime() + i*30*60000);
+    if (t.getHours()*60+t.getMinutes() === bedMin && bedIdx===-1) bedIdx = i;
+  }
+  const vline = {
+    id:'vline', afterDraw(c){
+      if (bedIdx<0) return;
+      const {ctx, chartArea, scales} = c;
+      const x = scales.x.getPixelForValue(bedIdx);
+      ctx.save();
+      ctx.beginPath(); ctx.moveTo(x, chartArea.top); ctx.lineTo(x, chartArea.bottom);
+      ctx.strokeStyle=cssVar('--chart-bed'); ctx.lineWidth=2; ctx.setLineDash([6,4]); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle=cssVar('--chart-bed'); ctx.font='11px sans-serif';
+      ctx.fillText(A.t('cutoff.legend.bed'), x+4, chartArea.top+12);
+      ctx.restore();
+    }
+  };
+  if (chart) chart.destroy();
+  const mg = A.t('common.mg');
+  chart = new Chart(document.getElementById('chart'), {
+    type:'line',
+    data:{ labels, datasets:[{ label: A.t('cutoff.legend.caf'), data, borderColor:cssVar('--chart-line'), backgroundColor:cssVar('--chart-fill'), fill:true, tension:.35, pointRadius:0, borderWidth:2.5 }] },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{ callbacks:{ title:items=>`${items[0].label}`, label:item=>`${item.raw} ${mg}` } } },
+      scales:{
+        x:{ ticks:{ maxTicksLimit:9, color:cssVar('--chart-text') }, grid:{color:cssVar('--chart-grid')} },
+        y:{ beginAtZero:true, ticks:{ color:cssVar('--chart-text'), callback:v=>v+' '+mg }, grid:{color:cssVar('--chart-grid')} }
+      }
+    },
+    plugins:[vline]
+  });
+}
+
+const LEVEL_KEY = { 'Excellent':'excellent','Good':'good','Fair':'fair','Poor':'poor','Very poor':'verypoor' };
+
+function render() {
+  const s = A.sleepAnalysis();
+  const mg = A.t('common.mg');
+  document.getElementById('hrsBed').textContent = s.hoursToBed.toFixed(1)+'h';
+  document.getElementById('cafBed').textContent = Math.round(s.cafAtBed)+' '+mg;
+  document.getElementById('lastSafe').textContent = s.lastSafeTime;
+
+  const cafEl = document.getElementById('cafBedBig');
+  cafEl.textContent = Math.round(s.cafAtBed)+' '+mg;
+  const colorMap = { green:'var(--green)', yellow:'var(--yellow)', orange:'var(--orange)', red:'var(--red)' };
+  cafEl.style.color = colorMap[s.color];
+
+  const chipMap = { green:'chip-green', yellow:'chip-yellow', orange:'chip-orange', red:'chip-red' };
+  const lk = LEVEL_KEY[s.level] || 'fair';
+  document.getElementById('qualityBadge').innerHTML = `<span class="chip ${chipMap[s.color]}">${A.t('cutoff.quality')}: ${A.t('sleep.level.'+lk)}</span>`;
+  document.getElementById('advice').textContent = A.t('sleep.advice.'+lk);
+
+  document.getElementById('chartTip').innerHTML = A.t('cutoff.chart.tip',{h:A.settings.halflife});
+  document.getElementById('cafBedLabel').innerHTML = A.t('cutoff.quality.cafAtBed',{t:A.fmtTime(s.bed)});
+  document.getElementById('qualityTip').innerHTML = A.t('cutoff.quality.tip',{s:A.t('settings.sens.'+A.settings.sensitivity),t:s.lastSafeTime,h:A.cutoffHours()});
+  document.getElementById('planNote').innerHTML = A.t('cutoff.planNote',{time:A.plannedBedtimeFor(A.todayKey())});
+
+  renderChart();
+}
+
+window.__renderPage = render;
+render();
+setInterval(render, 60000);
+</script>
+</body>
+</html>

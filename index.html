@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('caf_theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<title>Home — Can I Still Drink It Tonight?</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="nav"></div>
+
+<main class="page">
+  <h1 id="greeting" class="page-title">Good day!</h1>
+  <p class="page-sub" data-i18n="home.subtitle">Here is your daily caffeine overview.</p>
+
+  <!-- Two large info cards -->
+  <div class="grid grid-2 mb-2">
+    <!-- Card 1: Today's Caffeine Intake -->
+    <div class="card" style="text-align:center;">
+      <h2 class="card-title" style="justify-content:center;" data-i18n="home.card1.title">☕ Today's Caffeine Intake</h2>
+      <div id="totalMg" style="font-size:3.2rem; font-weight:800; color:var(--primary); line-height:1.1;">0 mg</div>
+      <div id="drinksCount" class="text-muted" style="margin-top:.35rem; font-size:1rem;">0 drinks today</div>
+    </div>
+
+    <!-- Card 2: Recommended Cut-off Time -->
+    <div class="card" style="text-align:center;">
+      <h2 class="card-title" style="justify-content:center;" data-i18n="home.card2.title">⏰ Recommended Cut-off Time</h2>
+      <div id="cutoffTime" style="font-size:3.2rem; font-weight:800; color:var(--primary); line-height:1.1;">--:--</div>
+      <div class="text-muted" style="margin-top:.35rem; font-size:1rem;" data-i18n="home.card2.desc">Recommended time to stop drinking caffeine.</div>
+      <div id="bedtimeInfo" class="text-xs text-muted mt-1">Planned bedtime: --:--</div>
+      <div class="text-xs text-muted" data-i18n="home.card2.planNote">Adjust today’s plan in Drink Tracker</div>
+    </div>
+  </div>
+
+  <!-- Section 1: Today's Status -->
+  <div class="card mb-2">
+    <h2 class="card-title" data-i18n="home.status.title">📋 Today's Status</h2>
+    <div id="statusMsg" style="font-size:1.05rem; font-weight:600;"></div>
+  </div>
+
+  <!-- Section 2: Today's Drink Records -->
+  <div class="card mb-2">
+    <h2 class="card-title" data-i18n="home.drinks.title">🥤 Today's Drink Records</h2>
+    <div id="drinkList"></div>
+    <div id="drinkEmpty" class="log-empty">
+      <div style="font-size:2rem;">🍃</div>
+      <p class="text-sm" data-i18n="home.drinks.empty">No drinks recorded today.</p>
+    </div>
+  </div>
+
+  <!-- Section 3: Quick Action -->
+  <div class="card mb-2" style="text-align:center;">
+    <a href="log.html" class="btn btn-primary" style="font-size:1.05rem; padding:14px 32px; min-height:52px;" data-i18n="home.quick.btn">+ Record a Drink</a>
+  </div>
+
+  <!-- Section 4: Sleep Summary -->
+  <div class="card">
+    <h2 class="card-title" data-i18n="home.sleep.title">😴 Sleep Summary</h2>
+    <div id="sleepSummary"></div>
+  </div>
+</main>
+
+<div id="toastContainer"></div>
+<div class="footer" data-i18n="common.footer">Estimates are general guidance, not medical advice.</div>
+
+<script src="app.js"></script>
+<script>
+const A = window.CafApp;
+document.getElementById('nav').innerHTML = A.renderNav('index.html');
+A.initNav();
+A.applyI18n();
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return A.t('greet.morning');
+  if (h < 18) return A.t('greet.afternoon');
+  return A.t('greet.evening');
+}
+
+function sleepDurationHours(bed, wake) {
+  let b = A.timeToMinutes(bed), w = A.timeToMinutes(wake);
+  if (w <= b) w += 24*60;
+  return (w - b) / 60;
+}
+
+function getLastSleep() {
+  if (!A.sleepLogs.length) return null;
+  return [...A.sleepLogs].sort((a,b)=> a.date < b.date ? 1 : -1)[0];
+}
+
+function render() {
+  // greeting
+  document.getElementById('greeting').textContent = greeting();
+
+  const total = A.totalToday();
+  const count = A.todayLog().length;
+
+  // Card 1: caffeine intake
+  document.getElementById('totalMg').textContent = total + ' ' + A.t('common.mg');
+  document.getElementById('drinksCount').textContent = count === 1 ? A.t('home.card1.drinkOne',{n:count}) : A.t('home.card1.drinks',{n:count});
+
+  // Card 2: cut-off time (uses today's planned bedtime from the Drink Tracker)
+  document.getElementById('cutoffTime').textContent = A.lastCutoffTime(A.todayKey());
+  document.getElementById('bedtimeInfo').textContent = A.t('home.card2.bedtime',{time:A.plannedBedtimeFor(A.todayKey())});
+
+  // Section 1: today's status
+  const statusEl = document.getElementById('statusMsg');
+  const nowStr = A.fmtTime(new Date());
+  if (count === 0) {
+    statusEl.innerHTML = '<span class="chip chip-yellow">'+A.t('home.status.none')+'</span>';
+  } else if (A.isAfterCutoff(nowStr)) {
+    statusEl.innerHTML = '<span class="chip chip-red">'+A.t('home.status.after',{time:A.lastCutoffTime()})+'</span>';
+  } else {
+    statusEl.innerHTML = '<span class="chip chip-green">'+A.t('home.status.within')+'</span>';
+  }
+
+  // Section 2: today's drink records
+  const list = document.getElementById('drinkList');
+  const empty = document.getElementById('drinkEmpty');
+  const today = A.todayLog();
+  if (!today.length) { list.innerHTML=''; empty.style.display='block'; }
+  else {
+    empty.style.display='none';
+    const sorted = [...today].sort((a,b)=>b.timestamp-a.timestamp);
+    list.innerHTML = sorted.map(e => `
+      <div class="log-item">
+        <div>
+          <div class="name">${e.drinkName}</div>
+          <div class="meta">${e.consumedAt} · ${e.ml} ${A.t('common.ml')} · <b>${e.caffeineMg} ${A.t('common.mg')}</b></div>
+        </div>
+      </div>`).join('');
+  }
+
+  // Section 4: sleep summary
+  const last = getLastSleep();
+  const sleepEl = document.getElementById('sleepSummary');
+  if (!last) {
+    sleepEl.innerHTML = '<p class="text-muted" style="margin:0;">'+A.t('home.sleep.empty')+'</p>';
+  } else {
+    const stars = '★'.repeat(last.quality) + '☆'.repeat(5 - last.quality);
+    const dur = (last.bedtime && last.waketime) ? sleepDurationHours(last.bedtime, last.waketime).toFixed(1) + ' h' : '—';
+    sleepEl.innerHTML = `
+      <div class="grid grid-2" style="gap:.75rem;">
+        <div class="stat" style="padding:.9rem;">
+          <div class="num" style="font-size:1.6rem;">${dur}</div>
+          <div class="lbl" data-i18n="home.sleep.duration">${A.t('home.sleep.duration')}</div>
+        </div>
+        <div class="stat" style="padding:.9rem;">
+          <div class="num" style="font-size:1.6rem;">${stars}</div>
+          <div class="lbl">${A.t('home.sleep.quality',{q:last.quality,date:last.date})}</div>
+        </div>
+      </div>`;
+  }
+}
+
+window.__renderPage = render;
+render();
+// Auto-refresh every minute so changes on other pages are reflected
+setInterval(render, 60000);
+// Also refresh when the tab becomes visible again
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+</script>
+</body>
+</html>

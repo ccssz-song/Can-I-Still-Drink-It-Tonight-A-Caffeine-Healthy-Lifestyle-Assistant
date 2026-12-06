@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('caf_theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<title>History & Insights — Can I Still Drink It Tonight?</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="nav"></div>
+
+<main class="page">
+  <h1 class="page-title" data-i18n="history.title">📊 History & Insights</h1>
+  <p class="page-sub" data-i18n="history.subtitle">Review your past caffeine and sleep records to spot patterns over time.</p>
+
+  <!-- 14-day history -->
+  <div class="card mb-2">
+    <h2 class="card-title" data-i18n="history.days.title">📅 Last 14 Days</h2>
+    <div style="overflow-x:auto;">
+      <table class="ref">
+        <thead><tr>
+          <th data-i18n="history.tbl.day">Day</th>
+          <th data-i18n="history.tbl.caf">Caffeine</th>
+          <th data-i18n="history.tbl.drinks">Drinks</th>
+          <th data-i18n="history.tbl.quality">Sleep quality</th>
+          <th data-i18n="history.tbl.bedwake">Bed → Wake</th>
+        </tr></thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+    </div>
+    <p class="text-xs text-muted mt-2" data-i18n="history.days.note">Sleep quality shown as ★ (1–5). Days over your daily limit are highlighted in red.</p>
+  </div>
+
+  <!-- Tips -->
+  <div class="card mb-2">
+    <h2 class="card-title" data-i18n="history.tips.title">🧠 Caffeine & Sleep Tips for Students</h2>
+    <div class="grid grid-3">
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:.6rem; padding:.85rem;">
+        <div style="font-weight:700; color:var(--text); margin-bottom:.2rem;" data-i18n="history.tip1.t">⏱️ Half-life matters</div>
+        <p class="text-sm text-muted" style="margin:0;" data-i18n="history.tip1.b">Caffeine's half-life averages 4–6 hours. At 5h, a 100 mg coffee at 4 PM still leaves ~25 mg by 2 AM.</p>
+      </div>
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:.6rem; padding:.85rem;">
+        <div style="font-weight:700; color:var(--text); margin-bottom:.2rem;" data-i18n="history.tip2.t">🚫 6-hour rule</div>
+        <p class="text-sm text-muted" style="margin:0;" data-i18n="history.tip2.b">No caffeine for at least 6h before bed — 8–10h if you're sensitive.</p>
+      </div>
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:.6rem; padding:.85rem;">
+        <div style="font-weight:700; color:var(--text); margin-bottom:.2rem;" data-i18n="history.tip3.t">📊 Hidden caffeine</div>
+        <p class="text-sm text-muted" style="margin:0;" data-i18n="history.tip3.b">Energy drinks, pre-workout, chocolate, and some sodas contain caffeine.</p>
+      </div>
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:.6rem; padding:.85rem;">
+        <div style="font-weight:700; color:var(--text); margin-bottom:.2rem;" data-i18n="history.tip4.t">😴 Quality over quantity</div>
+        <p class="text-sm text-muted" style="margin:0;" data-i18n="history.tip4.b">Even if you fall asleep, caffeine reduces deep sleep, so you wake up less rested.</p>
+      </div>
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:.6rem; padding:.85rem;">
+        <div style="font-weight:700; color:var(--text); margin-bottom:.2rem;" data-i18n="history.tip5.t">☕ Switch after noon</div>
+        <p class="text-sm text-muted" style="margin:0;" data-i18n="history.tip5.b">Try decaf or herbal tea in the afternoon — chamomile, peppermint, rooibos are caffeine-free.</p>
+      </div>
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:.6rem; padding:.85rem;">
+        <div style="font-weight:700; color:var(--text); margin-bottom:.2rem;" data-i18n="history.tip6.t">💧 Stay hydrated</div>
+        <p class="text-sm text-muted" style="margin:0;" data-i18n="history.tip6.b">Caffeine is mildly diuretic. Pair each coffee with water to reduce jitters.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drink reference -->
+  <div class="card mb-2">
+    <h2 class="card-title" data-i18n="history.ref.title">☕ Caffeine in Common Drinks</h2>
+    <p class="text-sm text-muted mb-1" data-i18n="history.ref.sub">Values are approximate and vary by brand, brew strength, and serving size.</p>
+    <div style="overflow-x:auto;">
+      <table class="ref">
+        <thead>
+          <tr><th data-i18n="history.tbl.beverage">Beverage</th><th data-i18n="history.tbl.caf">Caffeine</th><th data-i18n="history.tbl.serving">Typical serving</th></tr>
+        </thead>
+        <tbody id="refBody"></tbody>
+      </table>
+    </div>
+    <p class="text-xs text-muted mt-2" data-i18n="history.ref.tip">💡 To log a drink quickly, go to Drink Tracker and pick from the dropdown.</p>
+  </div>
+
+  <!-- Sleep stages -->
+  <div class="card mt-3">
+    <h2 class="card-title" data-i18n="history.sleep.title">😴 Sleep Quality Thresholds</h2>
+    <div class="grid grid-4">
+      <div class="stat"><div class="num" style="color:var(--green);" data-i18n="history.thresh.excellent.n">< 25 mg</div><div class="lbl" data-i18n="history.thresh.excellent.l">Excellent — caffeine mostly cleared</div></div>
+      <div class="stat"><div class="num" style="color:var(--green);" data-i18n="history.thresh.good.n">25–50 mg</div><div class="lbl" data-i18n="history.thresh.good.l">Good — minimal disruption</div></div>
+      <div class="stat"><div class="num" style="color:var(--yellow);" data-i18n="history.thresh.fair.n">50–100 mg</div><div class="lbl" data-i18n="history.thresh.fair.l">Fair — lighter, delayed sleep</div></div>
+      <div class="stat"><div class="num" style="color:var(--orange);" data-i18n="history.thresh.poor.n">100+ mg</div><div class="lbl" data-i18n="history.thresh.poor.l">Poor — significant disruption</div></div>
+    </div>
+  </div>
+</main>
+
+<div id="toastContainer"></div>
+<div class="footer" data-i18n="common.footer">Estimates are general guidance, not medical advice.</div>
+
+<script src="app.js"></script>
+<script>
+const A = window.CafApp;
+document.getElementById('nav').innerHTML = A.renderNav('history.html');
+A.initNav();
+A.applyI18n();
+
+// 14-day history
+function renderHistory() {
+  const hist = A.getHistory(14);
+  const limit = parseFloat(A.settings.dailyLimit) || 400;
+  const mg = A.t('common.mg'), ml = A.t('common.ml');
+  const noRec = A.t('home.sleep.empty');
+  document.getElementById('historyBody').innerHTML = hist.map(d => {
+    const over = d.caffeine > limit;
+    const pct = Math.min(100, (d.caffeine/Math.max(limit,1))*100);
+    const stars = d.sleep ? '★'.repeat(d.sleep.quality) + '☆'.repeat(5-d.sleep.quality) : '—';
+    const sleepTxt = d.sleep ? `${d.sleep.bedtime} → ${d.sleep.waketime}` : '—';
+    return `<tr>
+      <td>${d.label}</td>
+      <td><b style="color:${over?'var(--red)':'var(--text)'}">${d.caffeine} ${mg}</b>
+        <div class="meter" style="height:.3rem; margin-top:.2rem;"><span style="width:${pct}%; background:${over?'var(--red)':'var(--primary)'};"></span></div>
+      </td>
+      <td>${d.drinks}</td>
+      <td><span title="${d.sleep?d.sleep.notes+' | '+sleepTxt:noRec}">${stars}</span></td>
+      <td class="text-muted text-xs">${sleepTxt}</td>
+    </tr>`;
+  }).join('');
+
+  // Drink reference table
+  const body = document.getElementById('refBody');
+  body.innerHTML = A.DRINK_DB.map(d => {
+    const serv = d.presets[0];
+    const m = d.fixedCaffeine ? d.fixedCaffeine : Math.round(d.caffeinePerMl * serv.ml);
+    return `<tr><td>${d.name}</td><td><b>${m} ${mg}</b></td><td>${serv.label} (${serv.ml} ${ml})</td></tr>`;
+  }).join('');
+}
+window.__renderPage = renderHistory;
+renderHistory();
+</script>
+</body>
+</html>

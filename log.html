@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('caf_theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<title>Drink Tracker — Can I Still Drink It Tonight?</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="nav"></div>
+
+<main class="page">
+  <h1 class="page-title" data-i18n="log.title">☕ Drink Tracker</h1>
+  <p class="page-sub" data-i18n="log.subtitle">Add every caffeinated beverage you have today. We'll track how it metabolizes over time.</p>
+
+  <div class="grid" style="grid-template-columns: 1fr 1.4fr; gap:1rem;">
+    <!-- Add form -->
+    <div class="card">
+      <h2 class="card-title" data-i18n="log.add.title">➕ Add a Drink</h2>
+      <div class="field">
+        <label data-i18n="log.beverage">Beverage</label>
+        <select id="drinkSelect"></select>
+      </div>
+      <div class="field">
+        <label><span data-i18n="log.amount">Amount (ml)</span> — <span id="cafPreview" style="color:var(--primary); font-weight:700;">0 mg</span></label>
+        <input id="amount" type="number" min="1" max="2000" />
+        <div class="text-xs text-muted mt-1" data-i18n="log.quick.preset">Quick sizes</div>
+        <div id="presets" class="presets"></div>
+      </div>
+      <div class="grid grid-2">
+        <div class="field">
+          <label data-i18n="log.date">Date consumed</label>
+          <input id="consumedDate" type="date" />
+        </div>
+        <div class="field">
+          <label data-i18n="log.time">Time consumed</label>
+          <input id="consumedAt" type="time" />
+        </div>
+      </div>
+      <div class="field">
+        <label data-i18n="log.planBed">Planned bedtime that day</label>
+        <input id="plannedBed" type="time" />
+        <div class="text-xs text-muted mt-1" data-i18n="log.planHint">Used for this day's caffeine cut-off and bedtime analysis.</div>
+      </div>
+      <button id="addBtn" class="btn btn-primary btn-block" data-i18n="log.addBtn">Add to Today's Log</button>
+
+      <div id="cutoffBanner" class="mt-2 banner banner-warn"></div>
+
+      <div class="mt-3">
+        <div class="flex between text-xs text-muted"><span id="budgetTitle">📊 Daily Caffeine Budget</span></div>
+        <div class="meter mt-1"><span id="dailyBar" style="width:0%; background:linear-gradient(90deg, var(--primary-dark), var(--primary));"></span></div>
+        <div class="flex between text-xs text-muted mt-1">
+          <span id="intakeLbl">0 / 400 mg</span>
+          <span id="budgetLbl">400 mg left</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Log list -->
+    <div class="card">
+      <div class="flex between items-center mb-2">
+        <h2 class="card-title" style="margin:0;" data-i18n="log.logged.titleAll">📝 All Drink Records</h2>
+        <button id="clearBtn" class="btn btn-danger btn-sm" data-i18n="log.clearBtn">Clear all</button>
+      </div>
+      <div id="logList" class="scroll-thin" style="max-height:420px; overflow-y:auto;"></div>
+      <div id="empty" class="log-empty">
+        <div style="font-size:2.2rem;">🍃</div>
+        <p class="text-sm" data-i18n="log.logged.empty">No drinks logged yet.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drink date ↔ sleep record correlation -->
+  <div class="card mt-3">
+    <h2 class="card-title" data-i18n="corr.title">🛏️ Caffeine &amp; Sleep Correlation</h2>
+    <p id="corrSub" class="text-sm text-muted" style="margin:-.4rem 0 .8rem;"></p>
+    <div class="grid grid-3" style="gap:.75rem;">
+      <div class="stat" style="padding:.9rem; text-align:left;">
+        <div class="lbl" id="corrDrinkDate"></div>
+        <div class="text-sm" id="corrDrinkSummary" style="margin-top:.35rem; color:var(--text);"></div>
+      </div>
+      <div class="stat" style="padding:.9rem; text-align:left;">
+        <div class="lbl" id="corrSleepDate"></div>
+        <div class="text-sm" id="corrSleepSummary" style="margin-top:.35rem; color:var(--text);"></div>
+      </div>
+      <div class="stat" style="padding:.9rem; text-align:left;">
+        <div class="lbl" id="corrBedLbl"></div>
+        <div class="text-sm" id="corrAtBed" style="margin-top:.35rem; color:var(--text);"></div>
+        <div id="corrPredicted" class="mt-1"></div>
+      </div>
+    </div>
+    <div id="corrAdvice" class="mt-2 advice-box"></div>
+    <div id="corrHint" class="mt-2 text-xs text-muted"></div>
+  </div>
+
+  <!-- Personal settings -->
+  <div class="card mt-3">
+    <details>
+      <summary style="cursor:pointer; font-size:1.08rem; font-weight:600;" data-i18n="settings.title">⚙️ Your Settings</summary>
+      <p class="text-sm text-muted mt-2" data-i18n="settings.subtitle">Personalise your caffeine and sleep targets. Saved automatically to your device.</p>
+      <div class="grid grid-2">
+        <div class="field">
+          <label data-i18n="settings.bedtime">Bedtime</label>
+          <input id="setBedtime" type="time" />
+        </div>
+        <div class="field">
+          <label data-i18n="settings.wake">Wake-up time</label>
+          <input id="setWaketime" type="time" />
+        </div>
+        <div class="field">
+          <label data-i18n="settings.halflife">Caffeine half-life (hours)</label>
+          <input id="setHalflife" type="number" step="0.5" min="1" max="12" />
+        </div>
+        <div class="field">
+          <label data-i18n="settings.limit">Daily caffeine limit (mg)</label>
+          <input id="setLimit" type="number" min="50" max="600" />
+        </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label data-i18n="settings.sensitivity">Caffeine sensitivity</label>
+          <select id="setSensitivity">
+            <option value="low" data-i18n="settings.sens.low">Low — tolerate caffeine well</option>
+            <option value="normal" data-i18n="settings.sens.normal">Normal — average sensitivity</option>
+            <option value="high" data-i18n="settings.sens.high">High — very sensitive to caffeine</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button id="saveSettingsBtn" class="btn btn-primary">💾 <span data-i18n="common.save">Save</span></button>
+        <button id="resetSettingsBtn" class="btn btn-ghost" data-i18n="settings.reset">Reset to defaults</button>
+        <span id="settingsSavedNote" class="text-xs text-muted" style="align-self:center; display:none;" data-i18n="settings.saved">✓ Saved</span>
+      </div>
+      <ul class="text-sm text-muted mt-2" style="padding-left:1.1rem; line-height:1.7;">
+        <li data-i18n="settings.about.hl"><b>Half-life</b> — average 4–6h; sensitive/pregnant people or some meds can extend to 8–10h.</li>
+        <li data-i18n="settings.about.limit"><b>Daily limit</b> — FDA suggests up to 400 mg/day for most adults; lower if you feel jittery.</li>
+        <li data-i18n="settings.about.sens"><b>Sensitivity</b> — adjusts the thresholds for status and sleep-quality predictions.</li>
+        <li data-i18n="settings.about.bedtime"><b>Bedtime / wake time</b> — default values. A planned bedtime saved in the Drink Tracker overrides them for that day.</li>
+      </ul>
+      <div class="mt-3" style="border-top:1px solid var(--border); padding-top:.9rem;">
+        <h3 class="card-title" style="font-size:.95rem; margin:0 0 .3rem;" data-i18n="settings.data.title">🗂️ Data Management</h3>
+        <p class="text-sm text-muted mb-2" data-i18n="settings.data.desc">Clear all locally stored data: drink logs, sleep records, daily bedtime plans, and reset settings. Cannot be undone.</p>
+        <div class="flex gap-2 items-center">
+          <button id="clearDataBtn" class="btn btn-danger" data-i18n="settings.data.btn">🧹 Clear all data</button>
+          <span id="clearNote" class="text-xs text-muted" style="display:none;" data-i18n="settings.data.cleared">✓ All data cleared.</span>
+        </div>
+      </div>
+    </details>
+  </div>
+</main>
+
+<div id="toastContainer"></div>
+<div class="footer" data-i18n="common.footer">Estimates are general guidance, not medical advice.</div>
+
+<script src="app.js"></script>
+<script>
+const A = window.CafApp;
+document.getElementById('nav').innerHTML = A.renderNav('log.html');
+A.initNav();
+A.applyI18n();
+
+const sel = document.getElementById('drinkSelect');
+const amountEl = document.getElementById('amount');
+const consumedEl = document.getElementById('consumedAt');
+const dateEl = document.getElementById('consumedDate');
+const planEl = document.getElementById('plannedBed');
+const previewEl = document.getElementById('cafPreview');
+
+function selectedDate() { return dateEl.value || A.todayKey(); }
+
+function fillSelect() {
+  sel.innerHTML = A.DRINK_DB.map((d,i)=>`<option value="${i}">${d.name}${d.fixedCaffeine?` (${d.fixedCaffeine}mg ${d.note||''})`:''}</option>`).join('');
+  sel.value = 1; // brewed coffee
+}
+function fillPresets() {
+  const d = A.DRINK_DB[sel.value];
+  document.getElementById('presets').innerHTML = (d.presets||[]).map(p=>
+    `<button type="button" class="preset" data-ml="${p.ml}">${p.label}</button>`
+  ).join('');
+  document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>{ amountEl.value=b.dataset.ml; updatePreview(); }));
+  if (!amountEl.value) amountEl.value = d.presets[0].ml;
+}
+function updatePreview() {
+  const d = A.DRINK_DB[sel.value];
+  const ml = parseFloat(amountEl.value) || 0;
+  const mg = d.fixedCaffeine ? d.fixedCaffeine : Math.round(d.caffeinePerMl * ml);
+  previewEl.textContent = `≈ ${mg} ${A.t('common.mg')}`;
+}
+function updateBar() {
+  const date = selectedDate();
+  const total = A.totalForDate(date);
+  const limit = parseFloat(A.settings.dailyLimit) || 400;
+  const pct = Math.min(100, (total/limit)*100);
+  const bar = document.getElementById('dailyBar');
+  bar.style.width = pct+'%';
+  bar.style.background = total>limit ? 'linear-gradient(90deg, var(--red), var(--orange))' : 'linear-gradient(90deg, var(--primary-dark), var(--primary))';
+  document.getElementById('budgetTitle').textContent = `${A.t('log.daily.title')} · ${date}`;
+  document.getElementById('intakeLbl').textContent = `${total} / ${limit} ${A.t('common.mg')}`;
+  document.getElementById('budgetLbl').textContent = `${Math.max(0,limit-total)} ${A.t('common.mg')}`;
+}
+
+function renderCutoff() {
+  const cutoff = A.lastCutoffTime(selectedDate());
+  const date = selectedDate();
+  const lateLogged = A.logForDate(date).some(e => A.isAfterCutoff(e.consumedAt, date));
+  const lateNow = date === A.todayKey() && A.isAfterCutoff(A.fmtTime(new Date()), date);
+  const banner = document.getElementById('cutoffBanner');
+  if (lateLogged || lateNow) {
+    banner.className = 'mt-2 banner banner-danger';
+    banner.innerHTML = A.t('log.cutoff.late',{time:cutoff});
+  } else {
+    banner.className = 'mt-2 banner banner-warn';
+    banner.innerHTML = A.t('log.cutoff.note',{time:cutoff,h:A.cutoffHours()});
+  }
+}
+
+function renderLog() {
+  const list = document.getElementById('logList');
+  const empty = document.getElementById('empty');
+  if (!A.log.length) { list.innerHTML=''; empty.style.display='block'; return; }
+  empty.style.display='none';
+
+  // Group every entry by its calendar day, newest day first
+  const groups = {};
+  for (const e of A.log) {
+    const k = A.dateKey(e.timestamp);
+    (groups[k] = groups[k] || []).push(e);
+  }
+  const keys = Object.keys(groups).sort((a,b)=> a < b ? 1 : -1);
+
+  list.innerHTML = keys.map((k, idx) => {
+    const entries = groups[k].sort((a,b)=> b.timestamp - a.timestamp);
+    const total = entries.reduce((s,e)=> s + e.caffeineMg, 0);
+    const totalLbl = entries.length === 1
+      ? A.t('log.dayTotalOne', {mg: total})
+      : A.t('log.dayTotal', {mg: total, n: entries.length});
+    const header = `<div class="flex between items-center" style="margin:${idx ? '.8rem' : '0'} 0 .35rem; font-size:.75rem; font-weight:700; color:var(--text-secondary);">
+        <span>📅 ${k}</span><span>${totalLbl}</span>
+      </div>`;
+    const items = entries.map(e => {
+      const elapsedH = (Date.now()-e.timestamp)/3600000;
+      const remaining = elapsedH>=0 ? Math.round(A.caffeineRemaining(e.caffeineMg, elapsedH, parseFloat(A.settings.halflife)||5)) : e.caffeineMg;
+      return `<div class="log-item">
+        <div>
+          <div class="name">${e.drinkName}</div>
+          <div class="meta">${e.ml} ${A.t('common.ml')} · ${e.caffeineMg} ${A.t('common.mg')} · ${e.consumedAt} · ~${remaining} ${A.t('common.mg')}</div>
+        </div>
+        <button class="btn btn-danger btn-sm" data-id="${e.id}">✕</button>
+      </div>`;
+    }).join('');
+    return header + items;
+  }).join('');
+
+  list.querySelectorAll('[data-id]').forEach(b=>b.addEventListener('click',()=>{
+    A.setLog(A.log.filter(x=>x.id!=b.dataset.id));
+    A.saveLog(); render();
+    A.toast('✕');
+  }));
+}
+
+function addDrink() {
+  const d = A.DRINK_DB[sel.value];
+  const ml = parseFloat(amountEl.value) || 0;
+  if (ml <= 0) { A.toast('Please enter an amount'); return; }
+  const time = consumedEl.value || A.fmtTime(new Date());
+  const mg = d.fixedCaffeine ? d.fixedCaffeine : Math.round(d.caffeinePerMl * ml);
+  const day = A.parseDateKey(selectedDate());
+  const [h,m] = time.split(':').map(Number);
+  const ts = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m).getTime();
+  A.log.push({ id: Date.now()+Math.random(), drinkName: d.name, ml, caffeineMg: mg, consumedAt: time, timestamp: ts });
+  A.saveLog();
+  A.toast(`${d.name} — ${mg} ${A.t('common.mg')}`);
+  if (A.isAfterCutoff(time, selectedDate())) {
+    setTimeout(()=>A.toast(`⚠️ ${time} > ${A.lastCutoffTime(selectedDate())}`), 400);
+  }
+  render();
+}
+
+function nightHours(bed, wake) {
+  let b = A.timeToMinutes(bed), w = A.timeToMinutes(wake);
+  if (w <= b) w += 24*60;
+  return (w - b)/60;
+}
+
+const TONE_CHIP = { green:'chip-green', yellow:'chip-yellow', orange:'chip-orange', red:'chip-red' };
+
+function renderCorrelation() {
+  const date = selectedDate();
+  const next = A.shiftDateKey(date, 1);
+  const rec = A.sleepForDate(next);
+  const draft = rec || { date: next, bedtime: A.plannedBedtimeFor(date), waketime: A.settings.waketime, quality: null };
+  const corr = A.sleepCorrelation(draft);
+  const mg = A.t('common.mg');
+
+  document.getElementById('corrSub').textContent = A.t('corr.sub', { date, next });
+
+  // Drinks on the selected day
+  const drinks = A.logForDate(date);
+  const dayTotal = drinks.reduce((s,e)=>s+e.caffeineMg, 0);
+  const last = drinks.length ? drinks.reduce((a,b)=> b.timestamp > a.timestamp ? b : a) : null;
+  document.getElementById('corrDrinkDate').textContent = `${A.t('corr.intake')} · ${date}`;
+  document.getElementById('corrDrinkSummary').innerHTML = drinks.length
+    ? `<b>${dayTotal} ${mg}</b> · ${drinks.length === 1 ? A.t('corr.cupsOne') : A.t('corr.cups',{n:drinks.length})}<br>${A.t('corr.lastDrink')}: ${last.consumedAt} · ${last.drinkName}`
+    : A.t('corr.none');
+
+  // Matching sleep record (the night after the drink day)
+  document.getElementById('corrSleepDate').textContent = `${A.t('corr.sleepRec')} · ${next}`;
+  if (rec) {
+    const stars = '★'.repeat(rec.quality) + '☆'.repeat(5 - rec.quality);
+    document.getElementById('corrSleepSummary').innerHTML =
+      `${A.t('corr.actualBed',{bed:rec.bedtime||'--',wake:rec.waketime||'--'})}<br>${A.t('corr.sleepHours',{h:nightHours(rec.bedtime||A.plannedBedtimeFor(date), rec.waketime||A.settings.waketime).toFixed(1)})} · ${stars} ${rec.quality}/5`;
+  } else {
+    document.getElementById('corrSleepSummary').innerHTML =
+      `${A.t('corr.noSleepRec')}<br>${A.t('corr.plannedBed',{time:A.plannedBedtimeFor(date)})}`;
+  }
+
+  // Caffeine left at bedtime
+  document.getElementById('corrBedLbl').textContent = `${A.t('corr.atBed')} (${A.fmtTime(corr.bedDT)})`;
+  document.getElementById('corrAtBed').innerHTML = `<b>${Math.round(corr.cafAtBed)} ${mg}</b>`;
+  document.getElementById('corrPredicted').innerHTML =
+    `<span class="chip ${TONE_CHIP[corr.predicted.color]}">${A.t('sleep.level.'+corr.predicted.key)}</span>`;
+
+  // Advice comparing the estimate with the recorded quality
+  const adviceEl = document.getElementById('corrAdvice');
+  const verdict = A.correlationVerdict(corr);
+  adviceEl.className = 'mt-2 advice-box tone-' + (verdict ? verdict.tone : 'yellow');
+  adviceEl.textContent = verdict ? A.t(verdict.key, verdict.vars) : A.t('corr.noSleep', { next });
+
+  // Footer hints
+  const hints = [A.t('corr.latestSafe', { time: corr.latestSafe })];
+  if (corr.drinksAfterSafe.length) hints.push(A.t('corr.exceeded', { n: corr.drinksAfterSafe.length, time: corr.latestSafe }));
+  if (!rec) hints.push(`<a href="sleep-tracker.html">${A.t('corr.addSleep', { next })}</a>`);
+  document.getElementById('corrHint').innerHTML = hints.join('<br>');
+}
+
+/* ---------- Personal settings (merged from the old Settings page) ---------- */
+const setBedtimeEl = document.getElementById('setBedtime');
+const setWaketimeEl = document.getElementById('setWaketime');
+const setHalflifeEl = document.getElementById('setHalflife');
+const setLimitEl = document.getElementById('setLimit');
+const setSensitivityEl = document.getElementById('setSensitivity');
+
+function loadSettingsForm() {
+  setBedtimeEl.value = A.settings.bedtime;
+  setWaketimeEl.value = A.settings.waketime;
+  setHalflifeEl.value = A.settings.halflife;
+  setLimitEl.value = A.settings.dailyLimit;
+  setSensitivityEl.value = A.settings.sensitivity;
+}
+
+document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+  A.settings.bedtime = setBedtimeEl.value || '23:00';
+  A.settings.waketime = setWaketimeEl.value || '07:00';
+  A.settings.halflife = parseFloat(setHalflifeEl.value) || 5;
+  A.settings.dailyLimit = parseFloat(setLimitEl.value) || 400;
+  A.settings.sensitivity = setSensitivityEl.value;
+  A.saveSettings();
+  if (!A.hasPlannedBedtime(selectedDate())) planEl.value = A.settings.bedtime;
+  const note = document.getElementById('settingsSavedNote');
+  note.style.display = 'inline';
+  setTimeout(()=>note.style.display='none', 1800);
+  render();
+});
+
+document.getElementById('resetSettingsBtn').addEventListener('click', () => {
+  if (!confirm('Reset all settings to defaults?')) return;
+  A.resetSettings();
+  loadSettingsForm();
+  planEl.value = A.plannedBedtimeFor(selectedDate());
+  render();
+  A.toast('↺');
+});
+
+document.getElementById('clearDataBtn').addEventListener('click', () => {
+  if (!confirm('Clear ALL drink logs, sleep records, daily plans and reset settings? This cannot be undone.')) return;
+  localStorage.removeItem('caf_log');
+  localStorage.removeItem('caf_sleep');
+  localStorage.removeItem('caf_bedtimes');
+  A.setLog([]);
+  A.sleepLogs.length = 0;
+  A.resetPlannedBedtimes();
+  A.resetSettings();
+  loadSettingsForm();
+  planEl.value = A.plannedBedtimeFor(selectedDate());
+  const note = document.getElementById('clearNote');
+  note.style.display = 'inline';
+  setTimeout(()=>note.style.display='none', 2200);
+  render();
+  A.toast('✓');
+});
+
+function render() { renderLog(); updateBar(); renderCutoff(); updatePreview(); renderCorrelation(); }
+
+fillSelect();
+fillPresets();
+updatePreview();
+loadSettingsForm();
+consumedEl.value = A.fmtTime(new Date());
+dateEl.value = A.todayKey();
+planEl.value = A.plannedBedtimeFor(A.todayKey());
+
+sel.addEventListener('change', ()=>{ fillPresets(); updatePreview(); });
+amountEl.addEventListener('input', updatePreview);
+dateEl.addEventListener('change', ()=>{
+  planEl.value = A.plannedBedtimeFor(selectedDate());
+  render();
+});
+planEl.addEventListener('change', ()=>{
+  A.setPlannedBedtime(selectedDate(), planEl.value);
+  render();
+});
+planEl.addEventListener('input', ()=>{
+  A.setPlannedBedtime(selectedDate(), planEl.value);
+  renderCutoff(); renderCorrelation();
+});
+document.getElementById('addBtn').addEventListener('click', addDrink);
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  if (A.log.length) {
+    A.setLog([]);
+    A.saveLog(); render(); A.toast('✓');
+  }
+});
+
+window.__renderPage = render;
+render();
+</script>
+</body>
+</html>

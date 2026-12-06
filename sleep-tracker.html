@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('caf_theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<title>Sleep Tracker — Can I Still Drink It Tonight?</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="nav"></div>
+
+<main class="page">
+  <h1 class="page-title" data-i18n="sleept.title">🛏️ Sleep Tracker</h1>
+  <p class="page-sub" data-i18n="sleept.subtitle">Record your bedtime, wake-up time and sleep quality each day to spot trends.</p>
+
+  <div class="grid" style="grid-template-columns: 1fr 1fr; gap:1rem;">
+    <!-- Record sleep form -->
+    <div class="card">
+      <h2 class="card-title" data-i18n="sleept.form.title">📝 Record Last Night's Sleep</h2>
+      <div class="grid grid-2">
+        <div class="field">
+          <label data-i18n="sleept.date">Date</label>
+          <input id="sleepDate" type="date" />
+        </div>
+        <div class="field">
+          <label data-i18n="sleept.quality">Sleep quality (1–5)</label>
+          <select id="sleepQuality">
+            <option value="1" data-i18n="sleep.quality.1">1 — Very poor</option>
+            <option value="2" data-i18n="sleep.quality.2">2 — Poor</option>
+            <option value="3" selected data-i18n="sleep.quality.3">3 — Fair</option>
+            <option value="4" data-i18n="sleep.quality.4">4 — Good</option>
+            <option value="5" data-i18n="sleep.quality.5">5 — Excellent</option>
+          </select>
+        </div>
+        <div class="field">
+          <label data-i18n="sleept.bedtime">Bedtime</label>
+          <input id="sleepBedtime" type="time" />
+        </div>
+        <div class="field">
+          <label data-i18n="sleept.wake">Wake-up time</label>
+          <input id="sleepWake" type="time" />
+        </div>
+      </div>
+      <div class="field">
+        <label data-i18n="sleept.notes">Notes (optional)</label>
+        <input id="sleepNotes" type="text" placeholder="e.g. woke up twice…" />
+      </div>
+      <div id="nightContext" class="mb-2" style="background:var(--bg); border:1px solid var(--border); border-radius:.6rem; padding:.6rem .75rem; font-size:.82rem;"></div>
+      <div class="flex gap-2">
+        <button id="saveSleepBtn" class="btn btn-primary" data-i18n="sleept.saveBtn">💾 Save sleep record</button>
+        <button id="delSleepBtn" class="btn btn-ghost" data-i18n="sleept.delBtn">Delete</button>
+        <span id="sleepSavedNote" class="text-xs text-muted" style="align-self:center; display:none;" data-i18n="sleept.saved">✓ Saved.</span>
+      </div>
+    </div>
+
+    <!-- Recent sleep records -->
+    <div class="card">
+      <h2 class="card-title" data-i18n="sleept.list.title">📅 Recent Sleep Records</h2>
+      <div id="sleepList" style="max-height: 380px; overflow-y: auto; padding-right: .25rem;" class="scroll-thin"></div>
+    </div>
+  </div>
+
+  <!-- Stats summary -->
+  <div class="card mt-3">
+    <h2 class="card-title" data-i18n="sleept.stats.title">📊 Your Sleep at a Glance</h2>
+    <div class="grid grid-3">
+      <div class="stat"><div class="num" id="avgQuality">—</div><div class="lbl" data-i18n="sleept.stats.avgQ">Avg sleep quality (last 14 days)</div></div>
+      <div class="stat"><div class="num" id="avgDuration">—</div><div class="lbl" data-i18n="sleept.stats.avgD">Avg sleep duration</div></div>
+      <div class="stat"><div class="num" id="recordsCount">0</div><div class="lbl" data-i18n="sleept.stats.count">Total records</div></div>
+    </div>
+  </div>
+</main>
+
+<div id="toastContainer"></div>
+<div class="footer" data-i18n="common.footer">Estimates are general guidance, not medical advice.</div>
+
+<script src="app.js"></script>
+<script>
+const A = window.CafApp;
+document.getElementById('nav').innerHTML = A.renderNav('sleep-tracker.html');
+A.initNav();
+A.applyI18n();
+
+const sleepDateEl = document.getElementById('sleepDate');
+const sleepBedtimeEl = document.getElementById('sleepBedtime');
+const sleepWakeEl = document.getElementById('sleepWake');
+const sleepQualityEl = document.getElementById('sleepQuality');
+const sleepNotesEl = document.getElementById('sleepNotes');
+
+function sleepDurationHours(bed, wake) {
+  let b = A.timeToMinutes(bed), w = A.timeToMinutes(wake);
+  if (w <= b) w += 24*60; // crossed midnight
+  return (w - b) / 60;
+}
+
+function loadSleepIntoForm() {
+  const date = sleepDateEl.value;
+  const rec = A.sleepForDate(date);
+  if (rec) {
+    sleepBedtimeEl.value = rec.bedtime;
+    sleepWakeEl.value = rec.waketime;
+    sleepQualityEl.value = rec.quality;
+    sleepNotesEl.value = rec.notes || '';
+  } else {
+    sleepBedtimeEl.value = A.plannedBedtimeFor(A.shiftDateKey(date, -1));
+    sleepWakeEl.value = A.settings.waketime;
+    sleepQualityEl.value = 3;
+    sleepNotesEl.value = '';
+  }
+}
+
+function renderSleepList() {
+  const list = document.getElementById('sleepList');
+  const records = [...A.sleepLogs].sort((a,b)=> a.date < b.date ? 1 : -1);
+  if (!records.length) {
+    list.innerHTML = '<div class="log-empty"><div style="font-size:2rem;">🌙</div><p class="text-sm">'+A.t('sleept.list.empty')+'</p></div>';
+    return;
+  }
+  list.innerHTML = records.map(r => {
+    const stars = '★'.repeat(r.quality) + '☆'.repeat(5-r.quality);
+    const hrs = r.bedtime && r.waketime ? sleepDurationHours(r.bedtime, r.waketime).toFixed(1)+'h' : '';
+    const c = A.sleepCorrelation(r);
+    const caf = c && c.totalMg ? ` · ☕ ${c.totalMg} ${A.t('common.mg')}` : '';
+    return `<div class="log-item">
+      <div>
+        <div class="name">${r.date} <span style="color:var(--text-secondary); font-weight:400; font-size:.8rem;">${stars}</span></div>
+        <div class="meta">${r.bedtime||'--'} → ${r.waketime||'--'}${hrs?` · ${hrs}`:''}${caf}${r.notes?` · ${r.notes}`:''}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderNightContext() {
+  const date = sleepDateEl.value || A.todayKey();
+  const draft = {
+    date,
+    bedtime: sleepBedtimeEl.value || A.plannedBedtimeFor(A.shiftDateKey(date, -1)),
+    waketime: sleepWakeEl.value || A.settings.waketime,
+    quality: sleepQualityEl.value,
+  };
+  const c = A.sleepCorrelation(draft);
+  const el = document.getElementById('nightContext');
+  const prev = c ? c.prevDayKey : A.shiftDateKey(date, -1);
+  let html = `<b>${A.t('sleept.nightInfo', {date: prev})}</b>`;
+  if (c && c.nightDrinks.length) {
+    html += `<br>${A.t('sleept.nightCaf', {mg:c.totalMg, time:c.lastDrink.consumedAt, atBed: Math.round(c.cafAtBed)})}`;
+  } else {
+    html += `<br>${A.t('sleept.nightNone')}`;
+  }
+  if (c) html += `<br>${A.t('sleept.corrMatch', {q: draft.quality, p: A.t('sleep.level.'+c.predicted.key)})}`;
+  el.innerHTML = html;
+}
+
+function renderStats() {
+  const recent = A.sleepLogs.filter(s => {
+    const d = new Date(); d.setDate(d.getDate()-14);
+    return s.date >= A.dateKey(d);
+  });
+  document.getElementById('recordsCount').textContent = A.sleepLogs.length;
+  if (recent.length) {
+    const avgQ = recent.reduce((s,r)=>s+r.quality,0)/recent.length;
+    document.getElementById('avgQuality').textContent = avgQ.toFixed(1) + ' ★';
+    const withDur = recent.filter(r=>r.bedtime&&r.waketime);
+    if (withDur.length) {
+      const avgH = withDur.reduce((s,r)=>s+sleepDurationHours(r.bedtime,r.waketime),0)/withDur.length;
+      document.getElementById('avgDuration').textContent = avgH.toFixed(1) + ' h';
+    } else document.getElementById('avgDuration').textContent = '—';
+  } else {
+    document.getElementById('avgQuality').textContent = '—';
+    document.getElementById('avgDuration').textContent = '—';
+  }
+}
+
+function renderAll() { renderNightContext(); renderSleepList(); renderStats(); }
+
+document.getElementById('saveSleepBtn').addEventListener('click', () => {
+  const date = sleepDateEl.value;
+  if (!date) { A.toast('⚠️'); return; }
+  A.addSleepRecord({
+    date,
+    bedtime: sleepBedtimeEl.value,
+    waketime: sleepWakeEl.value,
+    quality: sleepQualityEl.value,
+    notes: sleepNotesEl.value,
+  });
+  const note = document.getElementById('sleepSavedNote');
+  note.style.display = 'inline';
+  setTimeout(()=>note.style.display='none', 1800);
+  A.toast('✓');
+  renderAll();
+});
+document.getElementById('delSleepBtn').addEventListener('click', () => {
+  const date = sleepDateEl.value;
+  if (!date) return;
+  if (A.sleepForDate(date)) {
+    A.deleteSleepRecord(date);
+    loadSleepIntoForm();
+    A.toast('✕');
+    renderAll();
+  }
+});
+sleepDateEl.addEventListener('change', () => { loadSleepIntoForm(); renderNightContext(); });
+[sleepBedtimeEl, sleepWakeEl, sleepQualityEl].forEach(el => el.addEventListener('change', renderNightContext));
+
+sleepDateEl.value = A.todayKey();
+loadSleepIntoForm();
+window.__renderPage = renderAll;
+renderAll();
+</script>
+</body>
+</html>
